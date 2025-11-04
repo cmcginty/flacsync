@@ -1,4 +1,6 @@
+# -*- coding: utf-8 -*-
 #  Copyright (c) 2011, Patrick C. McGinty
+#  Modified work Copyright (c) 2025 by Matthew Blackmon
 #
 #  This program is free software: you can redistribute it and/or modify it
 #  under the terms of the Simplified BSD License.
@@ -142,6 +144,7 @@
          cd /music/flac; flacsync -f . artist1/album artist2/album
 """
 
+import multiprocessing
 import multiprocessing.dummy as mp
 import optparse as op
 import os
@@ -163,7 +166,7 @@ ENCODERS = {'aac':encoder.AacEncoder,
             'ogg':encoder.OggEncoder,
             'mp3':encoder.Mp3Encoder,
          }
-CORES = mp.cpu_count()
+CORES = multiprocessing.cpu_count()
 
 
 #############################################################################
@@ -211,13 +214,15 @@ class WorkUnit( object ):
       :type  encoder: :mod:`flacsync.encoder`._Encoder
       """
       if self.abort: return
+      file_ = encoder.src
       try:
-         file_ = encoder.src
          self._count += 1
-         print self._log( file_ )
+         print(self._log( file_ ))
          sys.stdout.flush()
          if encoder.encode( self._opts.force ):
+            sys.stdout.flush()
             encoder.tag( decoder.FlacDecoder(file_).tags )
+            sys.stdout.flush()
             encoder.set_cover(True, self._opts.art_resize)  # force new cover
          else: # update cover if newer
             encoder.set_cover(False, self._opts.art_resize)
@@ -227,9 +232,8 @@ class WorkUnit( object ):
       except KeyboardInterrupt:
          self.abort = True
       except Exception as exc:
-         print "ERROR: '%s' !!" % (file_,)
-         print exc
-
+         print("ERROR: '%s' !!" % (file_,))
+         print(exc)
 
 def get_dest_orphans( dest_dir, base_dir, sources ):
    """
@@ -265,6 +269,12 @@ def get_dest_orphans( dest_dir, base_dir, sources ):
    orphans = (f for f in orphans if not
          os.path.exists(
             util.fname(f, base=dest_dir, new_base=base_dir, new_ext='.flac')) )
+
+   # remove image files with valid sources
+   orphans = (f for f in orphans if not
+   os.path.exists(
+     util.fname(f, base=dest_dir, new_base=base_dir, new_ext='.jpg')) )
+   
    return orphans
 
 
@@ -291,7 +301,7 @@ def del_dest_orphans( dest_dir, base_dir, sources ):
       rm = True
       if not yes_to_all:
          while True:
-            val = raw_input( "remove orphan `%s'? [YES,no,all,none]: " % (o,))
+            val = input( "remove orphan `%s'? [YES,no,all,none]: " % (o,))
             val = val.lower()
             if val == 'none': return
             elif val in ['a','all']:
@@ -311,6 +321,30 @@ def del_dest_orphans( dest_dir, base_dir, sources ):
             os.rmdir(root)   # remove dir
          except OSError: pass
 
+def get_src_covers( base_dir, sources ):
+   """
+   Return a list of source cover files for updating.
+
+   :param base_dir:  Base directory of album files.
+   :type  base_dir:  str
+
+   :param sources:   List of 0 or more path strings, relative to
+                     :data:`base_dir` for bulding a subset of all source files.
+   :type  sources:   list
+
+   :returns: List of source files.
+   """
+   input_files = []
+   # walk all sub-directories
+   for root, dirs, files in os.walk( base_dir, followlinks=True ):
+      # filter flac files
+      covers = (f for f in files if os.path.splitext(f)[1] == '.jpg')
+      input_files.extend( os.path.abspath(os.path.join(root,f)) for f in covers )
+
+   # remove files not found under one (or more) paths from the source list
+   if sources:
+      input_files = (f for f in input_files for p in sources if f.startswith(p))
+   return input_files
 
 def get_src_files( base_dir, sources ):
    """
@@ -326,12 +360,19 @@ def get_src_files( base_dir, sources ):
    :returns: List of source files.
    """
    input_files = []
+   
+#   for path,subdir,files in os.walk(base_dir, followlinks=True):
+#      for name in files:
+#          if (os.path.splitext(name)[1] == '.flac'): # or os.path.splitext(name)[1] == '.jpg'):
+#                input_files.extend(os.path.abspath(os.path.join(path, name)))
+
    # walk all sub-directories
    for root, dirs, files in os.walk( base_dir, followlinks=True ):
       # filter flac files
       flacs = (f for f in files if os.path.splitext(f)[1] == '.flac')
       input_files.extend( os.path.abspath(os.path.join(root,f)) for f in flacs )
 
+   
    # remove files not found under one (or more) paths from the source list
    if sources:
       input_files = (f for f in input_files for p in sources if f.startswith(p))
@@ -468,7 +509,7 @@ def get_opts( argv ):
       select the output transcode format; supported values are 'aac','ogg'
       [default:%s]""" % (DEFAULT_ENCODER,)
    # note: the default encoder is enforced manually
-   parser.add_option( '-t', '--type', choices=ENCODERS.keys(),
+   parser.add_option( '-t', '--type', choices=list(ENCODERS.keys()),
          action='callback', callback=store_once,
          type='choice', dest='enc_type', help=_help_str(helpstr))
 
@@ -530,7 +571,7 @@ def get_opts( argv ):
    # examine input args
    (opts, args) = parser.parse_args( argv )
    if not args:
-      print "ERROR: BASE_DIR not defined !!"
+      print("ERROR: BASE_DIR not defined !!")
       sys.exit(-1)
 
    # check/set encoder
@@ -543,7 +584,7 @@ def get_opts( argv ):
    try:
       opts.sources = normalize_sources( opts.base_dir, args[1:] )
    except ValueError as exc:
-      print "ERROR: '%s' is not a valid path !!" % (exc,)
+      print("ERROR: '%s' is not a valid path !!" % (exc,))
       sys.exit(-1)
 
    # set default destination directory, if not already defined
@@ -569,7 +610,7 @@ def main( argv=None ):
    flacs = get_src_files( opts.base_dir, opts.sources )
 
    # convert files to encoder objects
-   enc_opts = dict((k,v) for k,v in vars(opts).iteritems()
+   enc_opts = dict((k,v) for k,v in vars(opts).items()
                   if k.startswith(opts.enc_type))
    encoders = (opts.EncClass( src=f, base_dir=opts.base_dir,
                   dest_dir=opts.dest_dir, **enc_opts) for f in flacs)

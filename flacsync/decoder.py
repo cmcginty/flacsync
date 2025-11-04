@@ -1,4 +1,6 @@
+# -*- coding: utf-8 -*-
 #  Copyright (c) 2011, Patrick C. McGinty
+#  Modified work Copyright (c) 2025 by Matthew Blackmon
 #
 #  This program is free software: you can redistribute it and/or modify it
 #  under the terms of the Simplified BSD License.
@@ -88,8 +90,7 @@ class FlacDecoder( object ):
             shell=True, stdout=sp.PIPE).communicate()[0]
       tags = []
       for l in lines.splitlines():
-         key_val = l.split('=',1)
+         key_val = l.decode('utf-8').split('=',1)
          if len(key_val) == 2:
-            tags.append(key_val[1].strip())
+           tags.append(key_val[1].strip())
       return ' - '.join(tags) if tags else None
-

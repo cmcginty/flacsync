@@ -1,4 +1,5 @@
 #  Copyright (c) 2011, Patrick C. McGinty
+#  Modified work Copyright (c) 2025 by Matthew Blackmon
 #
 #  This program is free software: you can redistribute it and/or modify it
 #  under the terms of the Simplified BSD License.

@@ -1,4 +1,6 @@
+# -*- coding: utf-8 -*-
 #  Copyright (c) 2011, Patrick C. McGinty
+#  Modified work Copyright (c) 2025 by Matthew Blackmon
 #
 #  This program is free software: you can redistribute it and/or modify it
 #  under the terms of the Simplified BSD License.
@@ -15,11 +17,7 @@ import os
 import shutil
 import subprocess as sp
 import tempfile
-import hashlib
-try:
-  import Image
-except ImportError:
-  import PIL.Image as Image
+from PIL import Image
 
 from . import util
 
@@ -28,7 +26,7 @@ __email__ = 'flacsync@tuxcoder.com'
 
 
 #: File handle to ``/dev/null``
-NULL = file('/dev/null')
+NULL = open('/dev/null')
 
 #: List of album covers, in preferential order.
 COVERS = ['cover.jpg', 'folder.jpg', 'front.jpg', 'album.jpg']
@@ -47,7 +45,7 @@ class _Encoder(object):
       super( _Encoder, self).__init__()
       self.src = src
       self.dst = util.fname(src, base_dir, dest_dir, ext)
-      self.cover = self._get_cover() or self._get_embedded_cover() or None
+      self.cover = self._get_cover() or None
       if self.cover:
          self.cover_dst = util.fname(self.cover, base_dir, dest_dir)
 
@@ -63,48 +61,14 @@ class _Encoder(object):
          shutil.copyfile(self.cover, self.cover_dst)
 
    def _get_cover( self ):
-      root,_,files = os.walk( os.path.dirname(self.src)).next()
+      root, _, files = next(os.walk(os.path.dirname(self.src)))
       try:
-         match = (f for f in files for c in COVERS if f==c).next()
-         return os.path.join(root,match)
+         match = next(
+            (f for f in files for c in COVERS if f.lower() == c.lower())
+         )
+         return os.path.join(root, match)
       except StopIteration:
          pass
-
-   def _get_tempdir( self ):
-      tempdir = os.path.join(tempfile.gettempdir(),'flacsync-tmp')
-
-      # create the tempdir if not present
-      if not os.path.isdir(tempdir):
-         os.makedirs(tempdir,0700)
-
-      # give up if other processes can write to the tempdir
-      if os.name == 'posix' and oct(os.stat(tempdir).st_mode) != '040700':
-         print "WARN: directory " + tempdir + " has unsafe permissions " + oct(os.stat(tempdir).st_mode) + " not writing cover art, please remove dir."
-	 return None
-
-      return tempdir
-
-   def _get_embedded_cover( self ):
-      picture = None
-      try:
-         # get the default embedded picture with metaflac
-         picture = sp.Popen( 'metaflac --export-picture-to=- "%s"' % (self.src), shell=True, stdout=sp.PIPE).communicate()[0]
-      except:
-         return None
-      # write the cover to a deterministic filename based on hash
-      h = hashlib.md5()
-      h.update(picture)
-      tempdir = self._get_tempdir()
-      # if not tempdir don't write
-      if not tempdir:
-        return None
-      fn = os.path.join(tempdir,h.hexdigest())
-      # reuse file if this cover is already stored
-      if not os.path.isfile(fn):
-         fh = open(fn, 'w')
-         fh.write(picture)
-         fh.close()
-      return fn
 
    def _pre_encode( self ):
       try:
@@ -124,7 +88,7 @@ class _Encoder(object):
 
    def _cover_thumbnail( self, resize=False ):
       assert self.cover    # cover must be valid
-      im = Image.open( self.cover )
+      im = Image.open( self.cover)
       if resize:
          im.thumbnail( THUMBSIZE)
       ofile = tempfile.NamedTemporaryFile()
@@ -134,7 +98,7 @@ class _Encoder(object):
    @staticmethod
    def _check_err( err, msg ):
       if err:
-         print msg, err
+         print(msg, err)
          return False
       else:
          return True
@@ -338,7 +302,7 @@ class OggEncoder( _Encoder ):
 
 from mutagen.easyid3 import EasyID3
 from mutagen.mp3 import MP3
-from mutagen.id3 import APIC
+from mutagen.id3._frames import APIC
 class Mp3Encoder( _Encoder ):
    """
    FLAC to MP3 encoder.
@@ -377,33 +341,42 @@ class Mp3Encoder( _Encoder ):
          return False
 
    # uses mutagen tagging library
-   def tag( self, tags):
+   def tag(self, tags):
       """
       Copies FLAC tags into destination MP3 file.
 
       :param tags: Source tag values from FLAC file.
-      :type  tags: dict
       """
+
       mp3_fields = {
-         'artist':tags['artist'],         'title':tags['title'],
-         'album':tags['album'],           'date':tags['year'],
-         'tracknumber':tags['track'],     'genre':tags['genre'],
-         'discnumber':tags['disc'],       'composer':tags['composer'],
-         'replaygain_track_gain':tags['rg_track_gain'],
-         'replaygain_track_peak':tags['rg_track_peak'],
-         'replaygain_album_gain':tags['rg_album_gain'],
-         'replaygain_album_peak':tags['rg_album_peak'],
+          'artist': tags.get('artist', ''),
+          'title': tags.get('title', ''),
+          'tracknumber': tags.get('track', ''),
+          'genre': tags.get('genre', ''),
+          'discnumber': tags.get('disc', ''),
+          'composer': tags.get('composer', ''),
+          'replaygain_track_gain': tags.get('rg_track_gain', ''),
+          'replaygain_track_peak': tags.get('rg_track_peak', ''),
+          'replaygain_album_gain': tags.get('rg_album_gain', ''),
+          'replaygain_album_peak': tags.get('rg_album_peak', ''),
+          'replaygain_album_peak': tags['rg_album_peak'],
       }
-      mp3_fields = dict((k,v) for k,v in mp3_fields.items() if v)
+
       # tag MP3 file
       audio = EasyID3(self.dst)
-      for x,y in mp3_fields.items():
-        audio[x] = y
+      for k, v in mp3_fields.items():
+          if v is not None:
+              try:
+                  audio[k] = v.decode('utf-8')
+              except Exception as e:
+                  print(f"Error setting tag '{k}' with value '{v}' in file '{self.dst}': {e}")
+                  audio[k] = v
       err = audio.save()
-      return self._check_err( err, "MP3 tag failed:" )
+      return self._check_err(err, "MP3 tag failed:" )
 
    # See section 4.14 at http://www.id3.org/id3v2.4.0-frames
    # for more details regarding embedded ID3 pictures
+
    def set_cover( self, force=False, resize=False ):
       """
       Attach album cover image to MP3 file.
@@ -416,12 +389,16 @@ class Mp3Encoder( _Encoder ):
                       predefined size.
       :type  resize:  boolean
       """
+      err = None
       if self.cover and (force or util.newer(self.cover,self.dst)):
          tmp_cover = self._cover_thumbnail(resize)
          imagedata = open(tmp_cover.name, 'rb').read()
          pic = APIC(encoding=3, mime="image/jpeg", type=3, desc=u"Front Cover",
                     data=imagedata)
          audio = MP3(self.dst)
-         audio.tags.add(pic)
-         err = audio.save()
+         if audio.tags is None:
+            audio.add_tags()
+         if audio.tags is not None:
+            audio.tags.add(pic)
+            err = audio.save()
       return self._check_err( err, "MP3 add-cover failed:" )

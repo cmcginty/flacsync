@@ -25,7 +25,7 @@ setup(
    version=VERSION,
    description= 'Recursively mirror a directory tree of FLAC '
                 'audio files to AAC or OGG.',
-   long_description=dedent(pkg.__doc__),
+   long_description=dedent(pkg.__doc__ or ''),
    author=AUTHOR,
    author_email=EMAIL,
    url='http://packages.python.org/%s/' % NAME,
@@ -38,6 +38,7 @@ setup(
    },
    keywords = 'flac aac conversion transcode compressedaudio ipod soundcheck '
               'replaygain albumart metaflac tags neroaacenc ogg music',
+   python_requires='>=3.6',
    classifiers=[
       'Development Status :: 5 - Production/Stable',
       'Environment :: Console',
@@ -45,7 +46,14 @@ setup(
       'License :: OSI Approved :: GNU General Public License (GPL)',
       'Operating System :: OS Independent',
       'Operating System :: POSIX :: Linux',
-      'Programming Language :: Python',
+      'Programming Language :: Python :: 3',
+      'Programming Language :: Python :: 3.6',
+      'Programming Language :: Python :: 3.7',
+      'Programming Language :: Python :: 3.8',
+      'Programming Language :: Python :: 3.9',
+      'Programming Language :: Python :: 3.10',
+      'Programming Language :: Python :: 3.11',
+      'Programming Language :: Python :: 3.12',
       'Topic :: Multimedia :: Sound/Audio :: Conversion',
    ]
 )
